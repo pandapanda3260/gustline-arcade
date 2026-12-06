@@ -1,0 +1,64 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="referrer" content="no-referrer">
+<meta name="robots" content="noindex,nofollow,noarchive">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; connect-src 'self'; img-src 'self' data: blob:; frame-src 'self' about: blob:; font-src 'self' data:; media-src 'self' blob: data:; base-uri 'none'; form-action 'none'">
+<script>
+(() => {
+  // Drop the bearer fragment from the address bar. History state survives a reload of this entry.
+  const supplied=location.hash.slice(1);
+  const key=supplied || history.state?.gustline;
+  if(supplied) history.replaceState({gustline:supplied},'',location.pathname+location.search);
+  document.addEventListener('DOMContentLoaded',async () => {
+    const status=document.getElementById('status');
+    const title=document.getElementById('title');
+    const report=(a,b) => {title.textContent=a;status.textContent=b;};
+    if(!key || !/^[A-Za-z0-9_-]{43}$/.test(key)){
+      report('需要完整的专属链接','请扫描原二维码，或从聊天中重新打开完整链接。');return;
+    }
+    if(!window.crypto?.subtle){
+      report('当前浏览器无法打开游戏','请用手机自带浏览器打开原链接。');return;
+    }
+    try {
+      const bytes=Uint8Array.from(atob(key.replace(/-/g,'+').replace(/_/g,'/')+'='),c=>c.charCodeAt(0));
+      const secret=await crypto.subtle.importKey('raw',bytes,'AES-GCM',false,['decrypt']);
+      const packed=typeof DecompressionStream==='function';
+      let result;
+      try{result=await fetch(packed?'./play.bin':'./compat.bin',{credentials:'omit',referrerPolicy:'no-referrer'});}catch{
+        report('游戏加载中断','请检查网络后刷新页面。');return;
+      }
+      if(!result.ok){report('游戏文件暂未载入','请稍后刷新页面。');return;}
+      const encrypted=new Uint8Array(await result.arrayBuffer());
+      const plain=await crypto.subtle.decrypt({name:'AES-GCM',iv:encrypted.subarray(0,12)},secret,encrypted.subarray(12));
+      const game=packed ? await new Response(new Blob([plain]).stream().pipeThrough(new DecompressionStream('gzip'))).text()
+                        : new TextDecoder().decode(plain);
+      const frame=document.getElementById('game');
+      frame.addEventListener('load',()=>frame.contentWindow.focus(),{once:true});
+      frame.srcdoc=game;
+      frame.hidden=false;
+      document.getElementById('panel').hidden=true;
+    }catch{
+      report('专属链接无效','请重新扫描原二维码，或打开聊天中的完整链接。');
+    }
+  });
+})();
+</script>
+<title>风弦哨站 · 掌上街机</title>
+<link rel="icon" href="data:,">
+<style>
+:root{color-scheme:dark;background:#181a25;color:#f7ead6;font-family:system-ui,"PingFang SC","Microsoft YaHei",sans-serif}
+*{box-sizing:border-box}body{margin:0}#panel{min-height:100vh;min-height:100dvh;display:grid;place-content:center;padding:22px}
+article{border-top:3px solid #ff9d76;background:#232433;max-width:30em;padding:22px 27px;box-shadow:5px 5px #10111a}
+strong{font:700 12px ui-monospace,monospace;color:#ffad86;letter-spacing:.12em}h1{margin:.5em 0;font-size:22px}p{font-size:15px;line-height:1.65;color:#d7cdd1}
+iframe{display:block;border:0;position:fixed;inset:0;width:100%;height:100vh;height:100dvh;color-scheme:dark}
+[hidden]{display:none!important}
+</style>
+</head>
+<body>
+<main id="panel"><article><strong>GUSTLINE</strong><h1 id="title">风弦哨站</h1><p id="status" role="status">正在加载游戏…</p><noscript>请启用 JavaScript 后再打开专属链接。</noscript></article></main>
+<iframe id="game" title="风弦哨站" allow="autoplay; fullscreen" allowfullscreen referrerpolicy="no-referrer" hidden></iframe>
+</body>
+</html>
